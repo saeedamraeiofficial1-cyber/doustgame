@@ -14,6 +14,7 @@
     .cell { background: #16213e; border-radius: 10px; height: 80px; display: flex; align-items: center; justify-content: center; font-size: 32px; font-weight: bold; cursor: pointer; }
     .cell.X { color: #e94560; } .cell.O { color: #533483; }
     #online-list { background: #16213e; border-radius: 12px; padding: 10px; margin: 10px 0; text-align: right; }
+    #room-link { background: #0f3460; padding: 10px; border-radius: 8px; word-break: break-all; margin: 10px 0; }
   </style>
 </head>
 <body>
@@ -26,6 +27,8 @@
   <div id="lobby" class="hidden">
     <h2>خوش آمدی، <span id="my-name"></span></h2>
     <button onclick="createRoom()">ساخت اتاق جدید</button>
+    <div id="room-link" class="hidden"></div>
+    <p>یا کد اتاق را وارد کن:</p>
     <input type="text" id="room-id-input" placeholder="کد اتاق" />
     <button onclick="joinRoom()">پیوستن به اتاق</button>
     <div id="online-list"><strong>آنلاین:</strong> <span id="online-users"></span></div>
@@ -55,7 +58,6 @@
       document.getElementById('my-name').textContent = myName;
     }
 
-    // دریافت لیست آنلاین
     socket.on('onlineUsers', (users) => {
       document.getElementById('online-users').textContent = users.join(', ') || '---';
     });
@@ -69,6 +71,8 @@
       document.getElementById('lobby').classList.add('hidden');
       document.getElementById('game').classList.remove('hidden');
       document.getElementById('room-title').textContent = 'کد اتاق: ' + roomId + ' (منتظر حریف)';
+      document.getElementById('room-link').textContent = 'لینک: ' + window.location.href + '?room=' + roomId;
+      document.getElementById('room-link').classList.remove('hidden');
     });
 
     function joinRoom() {
@@ -149,6 +153,8 @@
       alert(name + ' بازی را ترک کرد.');
       leaveGame();
     });
+
+    socket.on('error', (msg) => alert(msg));
   </script>
 </body>
 </html>

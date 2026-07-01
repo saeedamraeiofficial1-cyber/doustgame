@@ -1,6 +1,8 @@
 {
-  "name": "online-game",
+  "name": "doustgame",
   "version": "1.0.0",
+  "description": "دوز آنلاین با Node.js و Socket.IO",
+  "main": "server.js",
   "scripts": {
     "start": "node server.js"
   },
