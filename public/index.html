@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>بازی دوز آنلاین</title>
+  <script src="/socket.io/socket.io.js"></script>
+  <style>
+    body { font-family: Tahoma; background: #1a1a2e; color: white; text-align: center; padding: 20px; }
+    button { padding: 12px 20px; margin: 8px; font-size: 16px; border: none; border-radius: 10px; cursor: pointer; }
+    input { padding: 10px; font-size: 16px; border-radius: 8px; border: none; margin: 5px; }
+    .hidden { display: none; }
+    .board { display: grid; grid-template-columns: repeat(3, 80px); gap: 8px; justify-content: center; margin: 20px 0; }
+    .cell { background: #16213e; border-radius: 10px; height: 80px; display: flex; align-items: center; justify-content: center; font-size: 32px; font-weight: bold; cursor: pointer; }
+    .cell.X { color: #e94560; } .cell.O { color: #533483; }
+    #online-list { background: #16213e; border-radius: 12px; padding: 10px; margin: 10px 0; text-align: right; }
+  </style>
+</head>
+<body>
+  <div id="register-screen">
+    <h2>🎮 بازی دوز آنلاین</h2>
+    <input type="text" id="name-input" placeholder="اسم شما" />
+    <button onclick="register()">ورود</button>
+  </div>
+
+  <div id="lobby" class="hidden">
+    <h2>خوش آمدی، <span id="my-name"></span></h2>
+    <button onclick="createRoom()">ساخت اتاق جدید</button>
+    <input type="text" id="room-id-input" placeholder="کد اتاق" />
+    <button onclick="joinRoom()">پیوستن به اتاق</button>
+    <div id="online-list"><strong>آنلاین:</strong> <span id="online-users"></span></div>
+    <button onclick="leaveLobby()">خروج</button>
+  </div>
+
+  <div id="game" class="hidden">
+    <h3 id="room-title"></h3>
+    <p id="turn-info"></p>
+    <div class="board" id="board"></div>
+    <button onclick="leaveGame()">ترک بازی</button>
+  </div>
+
+  <script>
+    const socket = io();
+    let currentRoom = null;
+    let myName = '';
+    let boardState = ['','','','','','','','',''];
+    let currentTurn = 'X';
+    let mySymbol = '';
+
+    function register() {
+      myName = document.getElementById('name-input').value.trim() || 'کاربر';
+      socket.emit('register', myName);
+      document.getElementById('register-screen').classList.add('hidden');
+      document.getElementById('lobby').classList.remove('hidden');
+      document.getElementById('my-name').textContent = myName;
+    }
+
+    // دریافت لیست آنلاین
+    socket.on('onlineUsers', (users) => {
+      document.getElementById('online-users').textContent = users.join(', ') || '---';
+    });
+
+    function createRoom() {
+      socket.emit('createRoom');
+    }
+
+    socket.on('roomCreated', (roomId) => {
+      currentRoom = roomId;
+      document.getElementById('lobby').classList.add('hidden');
+      document.getElementById('game').classList.remove('hidden');
+      document.getElementById('room-title').textContent = 'کد اتاق: ' + roomId + ' (منتظر حریف)';
+    });
+
+    function joinRoom() {
+      const roomId = document.getElementById('room-id-input').value.trim().toUpperCase();
+      if (roomId) socket.emit('joinRoom', roomId);
+    }
+
+    socket.on('roomJoined', (roomId) => {
+      currentRoom = roomId;
+      document.getElementById('lobby').classList.add('hidden');
+      document.getElementById('game').classList.remove('hidden');
+    });
+
+    socket.on('startGame', (data) => {
+      boardState = data.board;
+      currentTurn = data.turn;
+      const players = data.players;
+      mySymbol = players[0] === myName ? 'X' : 'O';
+      document.getElementById('room-title').textContent = 'بازی با ' + players.join(' و ');
+      renderBoard();
+      updateTurnInfo();
+    });
+
+    socket.on('moveMade', ({ index, player }) => {
+      boardState[index] = player;
+      currentTurn = player === 'X' ? 'O' : 'X';
+      renderBoard();
+      updateTurnInfo();
+      checkWinner();
+    });
+
+    function makeMove(index) {
+      if (boardState[index] === '' && currentTurn === mySymbol) {
+        socket.emit('makeMove', { roomId: currentRoom, index, player: mySymbol });
+      }
+    }
+
+    function renderBoard() {
+      const boardEl = document.getElementById('board');
+      boardEl.innerHTML = '';
+      boardState.forEach((cell, i) => {
+        const div = document.createElement('div');
+        div.className = 'cell ' + (cell === 'X' ? 'X' : cell === 'O' ? 'O' : '');
+        div.textContent = cell;
+        div.onclick = () => makeMove(i);
+        boardEl.appendChild(div);
+      });
+    }
+
+    function updateTurnInfo() {
+      document.getElementById('turn-info').textContent = currentTurn === mySymbol ? 'نوبت تو (' + mySymbol + ')' : 'نوبت حریف';
+    }
+
+    function checkWinner() {
+      const wins = [[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
+      for (const [a,b,c] of wins) {
+        if (boardState[a] && boardState[a] === boardState[b] && boardState[a] === boardState[c]) {
+          setTimeout(() => alert('برنده: ' + boardState[a] + '!'), 100);
+          return;
+        }
+      }
+      if (!boardState.includes('')) setTimeout(() => alert('مساوی!'), 100);
+    }
+
+    function leaveGame() {
+      socket.emit('leaveRoom');
+      currentRoom = null;
+      document.getElementById('game').classList.add('hidden');
+      document.getElementById('lobby').classList.remove('hidden');
+    }
+
+    function leaveLobby() {
+      socket.disconnect();
+      location.reload();
+    }
+
+    socket.on('playerLeft', (name) => {
+      alert(name + ' بازی را ترک کرد.');
+      leaveGame();
+    });
+  </script>
+</body>
+</html>
